@@ -1,18 +1,35 @@
-import { afterEach, describe, expect, jest, test } from "@jest/globals";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  jest,
+  test,
+} from "@jest/globals";
 import { verifyContactCaptcha } from "../../utils/turnstile.js";
 
 const originalFetch = global.fetch;
+const originalEnv = { ...process.env };
+
+beforeEach(() => {
+  process.env.TURNSTILE_SECRET_KEY = "test-turnstile-secret";
+  process.env.TURNSTILE_EXPECTED_HOSTNAME = "localhost";
+});
 
 afterEach(() => {
   global.fetch = originalFetch;
-  delete process.env.TURNSTILE_EXPECTED_HOSTNAME;
+  process.env = { ...originalEnv };
 });
 
 describe("verificación Turnstile", () => {
   test("envía secreto y token solo desde el backend", async () => {
     global.fetch = jest.fn(async () => ({
       ok: true,
-      json: async () => ({ success: true, action: "contact" }),
+      json: async () => ({
+        success: true,
+        action: "contact",
+        hostname: "localhost",
+      }),
     }));
 
     await expect(
