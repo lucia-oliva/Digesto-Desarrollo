@@ -1,4 +1,3 @@
-import { verifyContactCaptcha } from "../../utils/turnstile.js";
 import {
   afterEach,
   beforeEach,
@@ -7,6 +6,7 @@ import {
   jest,
   test,
 } from "@jest/globals";
+import { verifyContactCaptcha } from "../../utils/turnstile.js";
 
 const originalFetch = global.fetch;
 const originalEnv = { ...process.env };
@@ -24,13 +24,13 @@ afterEach(() => {
 describe("verificación Turnstile", () => {
   test("envía secreto y token solo desde el backend", async () => {
     global.fetch = jest.fn(async () => ({
-  ok: true,
-  json: async () => ({
-    success: true,
-    action: "contact",
-    hostname: "localhost",
-  }),
-}));
+      ok: true,
+      json: async () => ({
+        success: true,
+        action: "contact",
+        hostname: "localhost",
+      }),
+    }));
 
     await expect(
       verifyContactCaptcha("visitor-token", "127.0.0.1"),
@@ -66,6 +66,7 @@ describe("verificación Turnstile", () => {
 
   test("valida action y hostname cuando está configurado", async () => {
     process.env.TURNSTILE_EXPECTED_HOSTNAME = "digesto.unlar.edu.ar";
+
     global.fetch = jest.fn(async () => ({
       ok: true,
       json: async () => ({
