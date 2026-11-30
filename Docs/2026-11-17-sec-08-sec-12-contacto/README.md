@@ -136,3 +136,60 @@ En la última verificación local del backend:
 - `npm test`: 18 suites y 364 pruebas aprobadas.
 
 Las alertas moderadas de desarrollo permanecen documentadas como pendientes de revisión. No se utilizó `npm audit fix --force` para evitar cambios incompatibles.
+
+## Tratamiento de datos y dependencia externa
+
+El formulario público de contacto de Digesto utiliza Cloudflare Turnstile como mecanismo de protección contra bots, spam y envíos automatizados.
+
+### Datos procesados
+
+Cloudflare Turnstile puede procesar señales técnicas como:
+
+- Dirección IP del visitante.
+- Huella digital TLS de la conexión.
+- User-Agent del navegador.
+- Clave pública del sitio y origen asociado.
+- Señales técnicas del entorno del navegador.
+
+El backend de Digesto realiza la validación mediante la API Siteverify, enviando el token generado por Turnstile, la clave privada del servicio y la dirección IP obtenida de la solicitud, cuando está disponible.
+
+El nombre, correo electrónico y contenido del mensaje del formulario no se incluyen en la solicitud de validación enviada por el backend a Cloudflare.
+
+### Finalidad del tratamiento
+
+La integración tiene como finalidad prevenir el abuso del formulario público de contacto y proteger el servicio de correo institucional.
+
+Según la política del proveedor, Cloudflare actúa como encargado del tratamiento para prestar el servicio de protección y como responsable del tratamiento cuando utiliza estas señales para mejorar sus mecanismos de detección de bots.
+
+### Medidas de seguridad
+
+- La clave privada permanece exclusivamente en el backend.
+- La clave pública se configura en el frontend mediante una variable de entorno.
+- La validación del token se realiza obligatoriamente en el servidor.
+- Se verifica la acción asociada al formulario.
+- Se verifica el hostname cuando está configurado.
+- Ante una validación fallida o indisponibilidad del proveedor, no se realiza el envío SMTP.
+- El flujo de contacto no registra deliberadamente tokens de verificación ni credenciales del servicio.
+
+Antes del despliegue institucional deberán revisarse las condiciones de tratamiento, retención y transferencia de datos del proveedor, así como su incorporación al aviso de privacidad correspondiente.
+
+### Referencias oficiales
+
+- Política de privacidad de Turnstile: https://www.cloudflare.com/turnstile-privacy-policy/
+- Validación del lado del servidor: https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+
+Fecha de consulta: 30/11/2026.
+
+## Configuración de proxy inverso y rate limiting
+
+El rate limiting del formulario de contacto utiliza la dirección IP obtenida mediante `req.ip` de Express.
+
+Actualmente se mantiene la configuración predeterminada `trust proxy = false`.
+
+Antes del despliegue institucional deberá confirmarse con el responsable de infraestructura si el backend estará ubicado detrás de un proxy inverso.
+
+En caso afirmativo, deberá configurarse la confianza exclusivamente en los intermediarios autorizados y verificarse que las cabeceras reenviadas no permitan falsificar la dirección IP del visitante.
+
+La configuración deberá evitar tanto la evasión del límite de solicitudes como la asignación de un contador compartido a todos los visitantes por identificar únicamente la IP del proxy.
+
+Referencia: https://expressjs.com/guide/behind-proxies/
