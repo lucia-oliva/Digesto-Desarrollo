@@ -6,7 +6,6 @@ import {
   jest,
   test,
 } from "@jest/globals";
-
 import { verifyContactCaptcha } from "../../utils/turnstile.js";
 
 const originalFetch = global.fetch;
@@ -43,7 +42,6 @@ describe("verificación Turnstile", () => {
     expect(url).toBe(
       "https://challenges.cloudflare.com/turnstile/v0/siteverify",
     );
-
     expect(body.get("secret")).toBe("test-turnstile-secret");
     expect(body.get("response")).toBe("visitor-token");
     expect(body.get("remoteip")).toBe("127.0.0.1");
@@ -80,8 +78,6 @@ describe("verificación Turnstile", () => {
 
     await expect(
       verifyContactCaptcha("wrong-context-token", "127.0.0.1"),
-    ).rejects.toMatchObject({
-      status: 422,
-    });
+    ).rejects.toMatchObject({ status: 422 });
   });
 });
