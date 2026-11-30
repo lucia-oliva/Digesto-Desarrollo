@@ -1,13 +1,37 @@
 import { createTransport } from "nodemailer";
 import { isValidEmailAddress } from "../config/contact.js";
 
-const transporter = createTransport({
-  service: "gmail",
-  auth: {
-    user: process.env.MAIL_USER,
-    pass: process.env.MAIL_PASS,
-  },
-});
+const localSmtpRequested =
+  process.env.MAIL_TEST_LOCAL === "true";
+
+  // El transporte de prueba solo se permite en desarrollo.
+  if (
+    localSmtpRequested &&
+    process.env.NODE_ENV !== "development"
+  ) {
+    throw new Error(
+      "Local SMTP is only allowed in development"
+    );
+  }
+
+  const localSmtpHost =
+    process.env.MAIL_TEST_HOST || "127.0.0.1";
+
+  const transporter = createTransport(
+    localSmtpRequested
+      ? {
+          host: localSmtpHost,
+          port: 1025,
+          secure: false,
+        }
+      : {
+          service: "gmail",
+          auth: {
+            user: process.env.MAIL_USER,
+            pass: process.env.MAIL_PASS,
+          },
+        }
+  );
 
 function mailConfigurationError() {
   const error = new Error("Mail service is not configured");
@@ -26,7 +50,7 @@ const enviarCorreo = async ({ nombre, email, mensaje, recipient }) => {
     !isValidEmailAddress(email) ||
     !isValidEmailAddress(recipient) ||
     !isValidEmailAddress(sender) ||
-    !process.env.MAIL_PASS
+    (!localSmtpRequested && !process.env.MAIL_PASS)
   ) {
     throw mailConfigurationError();
   }
