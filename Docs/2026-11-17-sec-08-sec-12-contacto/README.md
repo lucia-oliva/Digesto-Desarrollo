@@ -1,56 +1,80 @@
-# SEC-08 / SEC-12 — Configuración del formulario de contacto
+# SEC-08 / SEC-12 — Configuración y seguridad del formulario de contacto
 
 ## Alcance
 
-Esta guía documenta únicamente la configuración incorporada para el formulario
-de contacto: SMTP, destinatarios autorizados, Cloudflare Turnstile y rate
-limiting.
+Esta guía documenta la configuración y las medidas de seguridad incorporadas al formulario público de contacto de Digesto: transporte SMTP, destinatarios autorizados, validación de datos, Cloudflare Turnstile y rate limiting.
 
-La solución implementada reemplaza el destinatario enviado por el navegador por un identificador de dependencia (dependenciaId). El backend determina el buzón autorizado mediante configuración privada.
+La matriz de acceso definida en AUD-00 establece que `POST /api/contacto` es un endpoint público, por lo que no requiere autenticación.
 
-También se incorporaron:
+La solución implementada reemplaza el destinatario enviado por el navegador por un identificador de dependencia (`dependenciaId`). El backend determina el buzón autorizado mediante configuración privada.
 
--Validación de los campos recibidos.
--Verificación de Cloudflare Turnstile en el backend.
--Limitación de solicitudes por dirección IP.
--Separación entre remitente institucional y dirección de respuesta del visitante.
--Pruebas automatizadas de seguridad.
+Se incorporaron las siguientes medidas:
 
+- Validación de los campos recibidos.
+- Rechazo de destinatarios y cabeceras SMTP arbitrarias.
+- Verificación de Cloudflare Turnstile en el backend.
+- Limitación de solicitudes por dirección IP.
+- Separación entre remitente institucional y dirección de respuesta del visitante.
+- Envío de mensajes en texto plano.
+- Manejo controlado de errores SMTP.
+- Pruebas automatizadas de seguridad.
+- Transporte SMTP local para pruebas de desarrollo.
+
+## Contrato de entrada
+
+El endpoint `POST /api/contacto` acepta exclusivamente los siguientes campos:
+
+| Campo | Tipo | Restricción |
+|---|---|---|
+| dependenciaId | String | Identificador de una dependencia autorizada, entre 1 y 3 dígitos. |
+| nombre | String | Entre 3 y 100 caracteres. |
+| email | String | Dirección válida, máximo 254 caracteres. |
+| mensaje | String | Entre 1 y 5000 caracteres. |
+| captchaToken | String | Obligatorio, máximo 2048 caracteres. |
+
+No se permite que el cliente establezca directamente el destinatario, remitente, cabeceras SMTP ni archivos adjuntos.
+
+El destinatario se resuelve exclusivamente en el servidor mediante una lista de dependencias autorizadas.
 
 ## Archivos de configuración
 
-Las plantillas que ya existían en el repositorio fueron actualizadas:
+Las plantillas de configuración disponibles son:
 
-- `.env.example`: copiar a `.env` en la raíz cuando se usa Docker Compose.
-- `Backend/.env.example`: copiar a `Backend/.env` cuando el backend se ejecuta
-  directamente fuera de Docker.
+- `.env.example`: copiar a `.env` en la raíz cuando se utiliza Docker Compose.
+- `Backend/.env.example`: copiar a `Backend/.env` cuando el backend se ejecuta directamente fuera de Docker.
+
+Las variables privadas no deben incorporarse al repositorio.
 
 ## Variables privadas del backend
 
-Estas variables están incluidas tanto en `.env.example` como en
-`Backend/.env.example`:
+Estas variables se documentan tanto en `.env.example` como en `Backend/.env.example`:
 
 ```env
-# Cuenta SMTP institucional usada como remitente técnico. Solo se admite GMAIL
-MAIL_USER= [EMAIL]
-MAIL_PASS= [PASS]
+# Transporte SMTP institucional predeterminado: Gmail.
+MAIL_USER=
+MAIL_PASS=
+
+# SMTP local de prueba (solo desarrollo).
+# Desactivado por defecto.
+MAIL_TEST_LOCAL=false
+MAIL_TEST_HOST=127.0.0.1
 
 # Un único buzón institucional autorizado por dependencia.
-CONTACT_RECIPIENT_APLICADAS=[EMAIL]
-CONTACT_RECIPIENT_EXACTAS=[EMAIL]
-CONTACT_RECIPIENT_SALUD=[EMAIL]
-CONTACT_RECIPIENT_SOCIALES=[EMAIL]
-CONTACT_RECIPIENT_HUMANAS=[EMAIL]
-CONTACT_RECIPIENT_CONSEJO_SUPERIOR=[EMAIL]
-CONTACT_RECIPIENT_CHEPES=[EMAIL]
-CONTACT_RECIPIENT_CATUNA=[EMAIL]
-CONTACT_RECIPIENT_AIMOGASTA=[EMAIL]
-CONTACT_RECIPIENT_CHAMICAL=[EMAIL]
-CONTACT_RECIPIENT_VILLA_UNION=[EMAIL]
+CONTACT_RECIPIENT_APLICADAS=
+CONTACT_RECIPIENT_EXACTAS=
+CONTACT_RECIPIENT_SALUD=
+CONTACT_RECIPIENT_SOCIALES=
+CONTACT_RECIPIENT_HUMANAS=
+CONTACT_RECIPIENT_CONSEJO_SUPERIOR=
+CONTACT_RECIPIENT_CHEPES=
+CONTACT_RECIPIENT_CATUNA=
+CONTACT_RECIPIENT_AIMOGASTA=
+CONTACT_RECIPIENT_CHAMICAL=
+CONTACT_RECIPIENT_VILLA_UNION=
 
 # Verificación privada de Cloudflare Turnstile.
-TURNSTILE_SECRET_KEY=[SECRET_KEY_CLOUDFLARE]
-TURNSTILE_EXPECTED_HOSTNAME=[HOST_NAME]
+TURNSTILE_SECRET_KEY=
+TURNSTILE_EXPECTED_HOSTNAME=
 TURNSTILE_TIMEOUT_MS=5000
 
 # Rate limiting del endpoint público de contacto.
@@ -60,26 +84,77 @@ CONTACT_RATE_LIMIT_MAX=5
 
 ## Variables públicas del frontend
 
-La plantilla raíz `.env.example` incluye las variables públicas que Docker
-Compose entrega a Vite:
+La plantilla raíz `.env.example` incluye las variables públicas que Docker Compose entrega a Vite:
 
 ```env
 VITE_API_BASE_URL=http://localhost:3000/api
+
 # Clave pública del widget de Cloudflare Turnstile.
-VITE_TURNSTILE_SITE_KEY=[SITE_KEY_CLOUDFLARE]
+VITE_TURNSTILE_SITE_KEY=
 ```
+
+## Transporte SMTP
+
+El funcionamiento habitual del formulario utiliza Gmail como transporte SMTP institucional.
+
+El remitente se obtiene de `MAIL_USER`, mientras que el destinatario se determina mediante la configuración autorizada de cada dependencia.
+
+El correo electrónico del visitante se utiliza exclusivamente como `Reply-To`.
+
+### Transporte SMTP de prueba
+
+Para realizar pruebas manuales sin utilizar la cuenta institucional se incorporó un transporte SMTP local compatible con Mailpit.
+
+El modo de prueba se habilita mediante:
+
+```env
+MAIL_TEST_LOCAL=true
+MAIL_TEST_HOST=digesto-mailpit
+```
+
+Este transporte utiliza el puerto 1025 y no requiere autenticación SMTP.
+
+Solo puede habilitarse cuando `NODE_ENV=development`. Si se intenta utilizar fuera de dicho entorno, la aplicación rechaza la configuración al iniciar.
+
+El modo de prueba conserva las validaciones, la resolución de destinatarios autorizados y los controles de seguridad del formulario.
+
+## Rate limiting
+
+El endpoint público de contacto permite, por defecto, cinco solicitudes por dirección IP dentro de una ventana de quince minutos.
+
+| Parámetro | Valor |
+|---|---|
+| Máximo de solicitudes | 5 |
+| Ventana temporal | 900000 ms |
+| Identificador | Dirección IP |
+| Respuesta al superar el límite | HTTP 429 |
+
+Las solicitudes que exceden el límite no invocan el transporte SMTP.
+
+El almacenamiento de los contadores se realiza en memoria, por lo que corresponde al escenario de una única instancia del backend.
+
+Si posteriormente se implementan múltiples instancias, deberá evaluarse un almacenamiento compartido para mantener los límites de manera consistente.
 
 ## Ejecución
 
-Desarrollo local:
+### Backend fuera de Docker
+
+Si todavía no existe el archivo de configuración:
+
+```bash
+cp Backend/.env.example Backend/.env
+```
+
+Completar las variables necesarias y ejecutar:
 
 ```bash
 cd Backend
 npm run dev
 ```
 
-El backend carga `Backend/.env`. Para iniciar directamente el frontend sin crear
-otro archivo `.env`, definir las variables públicas en la sesión de terminal.
+El backend carga `Backend/.env`.
+
+### Frontend fuera de Docker
 
 PowerShell:
 
@@ -99,43 +174,54 @@ VITE_TURNSTILE_SITE_KEY=completar-site-key-publica \
 npm run dev
 ```
 
-Docker Compose desde la raíz:
+### Docker Compose
+
+Desde la raíz del repositorio, si todavía no existe el archivo `.env`:
 
 ```bash
 cp .env.example .env
+```
+
+Completar las variables necesarias y ejecutar:
+
+```bash
 docker compose up -d --build
 ```
 
-Para ejecutar el backend directamente fuera de Docker:
+No sobrescribir archivos `.env` existentes que contengan configuraciones válidas.
 
-```bash
-cp Backend/.env.example Backend/.env
-cd Backend
-npm run dev
-```
+## Verificaciones de la implementación original
 
-## Verificaciones realizadas
+Durante la implementación integrada mediante el PR #18 se documentaron los siguientes resultados:
 
 - Turnstile genera y valida el token.
-- El envío SMTP real fue aprobado y el correo llegó al buzón
-  autorizado.
+- El envío SMTP real fue aprobado y el correo llegó al buzón autorizado.
 - `Reply-To` apunta al correo del visitante.
 - La manipulación de campos SMTP y una dependencia inexistente son rechazadas.
-- El rate limiting responde `429` al superar el máximo configurado.
-- La suite backend quedó en 18/18 suites y 364/364 tests.
-- ESLint y el build del frontend quedaron aprobados.
+- El rate limiting responde HTTP 429 al superar el máximo configurado.
+- Las 18 suites y las 364 pruebas del backend fueron aprobadas.
+- ESLint y el build del frontend fueron aprobados.
 
+Evidencias:
+
+- [Pull request #18](https://github.com/lucia-oliva/Digesto-Desarrollo/pull/18)
+- [Ejecución de GitHub Actions](https://github.com/lucia-oliva/Digesto-Desarrollo/actions/runs/44601143515)
 
 ## Estado de dependencias
 
-Durante el desarrollo de esta rama también se actualizaron dependencias del frontend y del backend.
+Durante el desarrollo de la implementación original también se actualizaron dependencias del frontend y del backend.
 
-En la última verificación local del backend:
+En la verificación documentada en el PR #18:
+
 - `npm audit --omit=dev`: 0 vulnerabilidades reportadas.
 - `npm audit`: 18 alertas moderadas asociadas a dependencias de desarrollo de Jest.
 - `npm test`: 18 suites y 364 pruebas aprobadas.
 
-Las alertas moderadas de desarrollo permanecen documentadas como pendientes de revisión. No se utilizó `npm audit fix --force` para evitar cambios incompatibles.
+Las alertas moderadas de desarrollo permanecen documentadas como pendientes de revisión.
+
+No se utilizó `npm audit fix --force` para evitar cambios incompatibles.
+
+Estos resultados corresponden a la implementación original y no sustituyen las verificaciones de regresión de modificaciones posteriores.
 
 ## Tratamiento de datos y dependencia externa
 
@@ -192,4 +278,12 @@ En caso afirmativo, deberá configurarse la confianza exclusivamente en los inte
 
 La configuración deberá evitar tanto la evasión del límite de solicitudes como la asignación de un contador compartido a todos los visitantes por identificar únicamente la IP del proxy.
 
+La configuración definitiva y su verificación quedan pendientes hasta conocer la topología del despliegue institucional.
+
 Referencia: https://expressjs.com/guide/behind-proxies/
+
+## Validación manual — AUD-19
+
+El procedimiento de prueba manual mediante SMTP local, su configuración, resultados y evidencias visuales se encuentran documentados en:
+
+- [Validación manual SMTP — AUD-19](./validation.md)
