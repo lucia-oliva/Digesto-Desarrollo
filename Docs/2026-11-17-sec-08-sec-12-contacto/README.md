@@ -287,3 +287,97 @@ Referencia: https://expressjs.com/guide/behind-proxies/
 El procedimiento de prueba manual mediante SMTP local, su configuración, resultados y evidencias visuales se encuentran documentados en:
 
 - [Validación manual SMTP — AUD-19](./validation.md)
+
+## Validación automatizada de seguridad — AUD-20
+
+### Objetivo
+
+Verificar mediante pruebas automatizadas que el endpoint público `POST /api/contacto` no permita modificar arbitrariamente los destinatarios o las cabeceras SMTP, evadir los controles de validación, omitir la verificación antibot o superar el límite de solicitudes configurado.
+
+### Metodología
+
+Se utilizó Jest y Supertest para ejecutar peticiones HTTP contra la aplicación Express real.
+
+Se conservaron los servicios y mecanismos de validación del backend, simulando exclusivamente las dependencias externas necesarias para las pruebas:
+
+- Transporte SMTP de Nodemailer mediante un mock de `sendMail`.
+- Respuestas de Cloudflare Turnstile mediante un mock de `fetch`.
+- Acceso a la base de datos.
+- Reloj del sistema para verificar la recuperación del rate limiting.
+
+No se utilizaron credenciales institucionales, destinatarios reales ni conexiones SMTP externas.
+
+### Organización de las pruebas
+
+| Archivo | Responsabilidad | Pruebas |
+|---|---|---:|
+| `Backend/tests/integration/contact.transport.security.test.js` | Transporte SMTP, anti-relay y validaciones | 43 |
+| `Backend/tests/integration/contact.abuse.security.test.js` | CAPTCHA, rate limiting y prevención de abuso | 12 |
+| `Backend/tests/helpers/contactSecurityMocks.js` | Infraestructura compartida de testing | — |
+| **Total** | | **55** |
+
+### Cobertura de escenarios
+
+| Control verificado | Resultado |
+|---|---|
+| Acceso anónimo conforme a AUD-00 | Aprobado |
+| Resolución de las 11 dependencias autorizadas | Aprobado |
+| Rechazo de campos SMTP arbitrarios | Aprobado |
+| Validación de tipos, formatos y longitudes | Aprobado |
+| Rechazo de caracteres CR, LF y NUL en campos de cabecera | Aprobado |
+| Conservación de mensajes legítimos multilínea | Aprobado |
+| Rechazo de tokens CAPTCHA inválidos o ausentes | Aprobado |
+| Verificación de acción y hostname de Turnstile | Aprobado |
+| Bloqueo ante indisponibilidad de Turnstile | Aprobado |
+| Respuesta HTTP 429 al superar el límite | Aprobado |
+| Recuperación al finalizar la ventana temporal | Aprobado |
+| Resistencia frente a cabeceras X-Forwarded-For manipuladas | Aprobado |
+| Prevención de evasión mediante cambios de email y dependencia | Aprobado |
+| Tratamiento de errores SMTP sin exposición de información interna | Aprobado |
+
+### Defectos detectados y corregidos
+
+Durante la implementación de las pruebas se identificaron inconsistencias en el orden de validación y normalización de los campos `nombre` y `email`.
+
+La normalización eliminaba determinados saltos de línea antes de que pudieran ser rechazados por las validaciones posteriores.
+
+Se modificó `Backend/utils/contactValidation.js` para comprobar los caracteres CR, LF y NUL antes de normalizar los campos utilizados en las cabeceras del correo.
+
+El cambio conserva la posibilidad de enviar mensajes legítimos con múltiples líneas en el cuerpo del correo.
+
+Los defectos detectados no constituyen por sí mismos evidencia de una inyección SMTP explotable.
+
+### Configuración de proxy
+
+Se verificó que, bajo la configuración actual de Express (`trust proxy = false`), las cabeceras X-Forwarded-For proporcionadas arbitrariamente por el cliente no permiten evadir el rate limiting.
+
+Esta prueba no valida una infraestructura con proxy inverso. Cualquier modificación futura de la topología de despliegue requerirá una nueva evaluación.
+
+### Reproducción de las pruebas
+
+Desde el directorio `Backend`:
+
+```bash
+npm ci
+npm test -- --verbose contact.transport.security.test.js contact.abuse.security.test.js
+```
+
+Para verificar regresiones en el backend completo:
+
+```bash
+npm test
+```
+
+### Resultado de las pruebas específicas
+
+| Indicador | Resultado |
+|---|---:|
+| Suites aprobadas | 2/2 |
+| Pruebas aprobadas | 55/55 |
+| Pruebas fallidas | 0 |
+| Envíos SMTP reales | 0 |
+
+### Limitaciones
+
+Las pruebas verifican el comportamiento del backend bajo condiciones controladas. No sustituyen una validación de infraestructura de producción, una prueba de carga ni una evaluación integral de seguridad.
+La actualización de dependencias vulnerables se realizará como una tarea de remediación independiente de AUD-20.
