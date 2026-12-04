@@ -39,6 +39,9 @@ function forbiddenFieldError() {
 function normalizeText(value) {
   return typeof value === "string" ? value.trim() : "";
 }
+function containsForbiddenHeaderCharacters(value) {
+  return typeof value === "string" && /[\r\n\0]/.test(value);
+}
 
 export function validateContactRequest(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -55,6 +58,14 @@ export function validateContactRequest(body) {
     throw forbiddenFieldError();
   }
 
+  if (containsForbiddenHeaderCharacters(body.nombre)) {
+  throw validationError("El nombre ingresado no es válido.");
+  }
+
+  if (containsForbiddenHeaderCharacters(body.email)) {
+    throw validationError("El correo electrónico ingresado no es válido.");
+  }
+
   const dependenciaId = normalizeText(body.dependenciaId);
   const nombre = normalizeText(body.nombre).replace(/\s+/g, " ");
   const email = normalizeText(body.email);
@@ -66,10 +77,9 @@ export function validateContactRequest(body) {
   }
 
   if (
-    nombre.length < 3 ||
-    nombre.length > 100 ||
-    /[\r\n\0]/.test(nombre) ||
-    !NAME_PATTERN.test(nombre)
+  nombre.length < 3 ||
+  nombre.length > 100 ||
+  !NAME_PATTERN.test(nombre)
   ) {
     throw validationError("El nombre ingresado no es válido.");
   }
