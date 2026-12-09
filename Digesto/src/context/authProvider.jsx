@@ -7,6 +7,30 @@ import api from "../api/axiosPrivate";
 
 const HAD_SESSION_KEY = "digesto:had-session";
 
+const getHadSession = () => {
+  try {
+    return localStorage.getItem(HAD_SESSION_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+
+const saveHadSession = () => {
+  try {
+    localStorage.setItem(HAD_SESSION_KEY, "true");
+  } catch {
+    // El almacenamiento puede estar restringido.
+  }
+};
+
+const removeHadSession = () => {
+  try {
+    localStorage.removeItem(HAD_SESSION_KEY);
+  } catch {
+    // La limpieza de sesión debe continuar.
+  }
+};
+
 export const AuthProvider = ({ children }) => {
   const [auth, setAuth] = useState({
     user: null,
@@ -18,16 +42,26 @@ export const AuthProvider = ({ children }) => {
     try {
       await api.post("/auth/logout");
     } catch {
-      // Aunque el endpoint falle, se limpia el estado local de sesión.
-    }
+      // Aunque el endpoint falle, se limpia la sesión local.
+    } finally {
+      removeHadSession();
 
-    localStorage.removeItem(HAD_SESSION_KEY);
-    clearAccessToken();
-    setAuth({ user: null, loading: false, sessionExpired: expired });
+      try {
+        clearAccessToken();
+      } finally {
+        setAuth({
+          user: null,
+          loading: false,
+          sessionExpired: expired,
+        });
+      }
+    }
   };
 
   const logout = () => {
-    hardLogout(false);
+    void hardLogout(false).catch((error) => {
+      console.error("Error durante el cierre de sesión:", error);
+    });
   };
 
   const login = async (email, password) => {
@@ -36,9 +70,15 @@ export const AuthProvider = ({ children }) => {
       { email, password },
       { withCredentials: true }
     );
+
     setAccessToken(data.accessToken);
-    localStorage.setItem(HAD_SESSION_KEY, "true");
-    setAuth({ user: data.user, loading: false, sessionExpired: false });
+    saveHadSession();
+
+    setAuth({
+      user: data.user,
+      loading: false,
+      sessionExpired: false,
+    });
 
     return data;
   };
@@ -48,33 +88,59 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    (async () => {
-      const hadSession = localStorage.getItem(HAD_SESSION_KEY) === "true";
-
-      if (!hadSession) {
+    const restoreSession = async () => {
+      if (!getHadSession()) {
         clearAccessToken();
-        setAuth({ user: null, loading: false, sessionExpired: false });
+
+        setAuth({
+          user: null,
+          loading: false,
+          sessionExpired: false,
+        });
+
         return;
       }
 
       try {
         const { data } = await api.post("/auth/refresh-token");
-        setAccessToken(data.accessToken);
-        localStorage.setItem(HAD_SESSION_KEY, "true");
 
-        setAuth({ user: data.user, loading: false, sessionExpired: false });
+        setAccessToken(data.accessToken);
+        saveHadSession();
+
+        setAuth({
+          user: data.user,
+          loading: false,
+          sessionExpired: false,
+        });
       } catch (error) {
         const status = error?.response?.status;
 
-        localStorage.removeItem(HAD_SESSION_KEY);
+        removeHadSession();
         clearAccessToken();
+
         setAuth({
           user: null,
           loading: false,
           sessionExpired: status !== 401,
         });
       }
-    })();
+    };
+
+    void restoreSession().catch((error) => {
+      console.error("Error al restaurar la sesión:", error);
+
+      removeHadSession();
+
+      try {
+        clearAccessToken();
+      } finally {
+        setAuth({
+          user: null,
+          loading: false,
+          sessionExpired: false,
+        });
+      }
+    });
   }, []);
 
   const value = { auth, logout, login, api };

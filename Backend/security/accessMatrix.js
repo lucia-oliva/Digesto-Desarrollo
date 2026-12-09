@@ -25,7 +25,15 @@ export const ROUTE_GROUPS = Object.freeze({
 export function normalizeEndpointPath(path) {
   const normalizedPath = String(path).trim();
 
-  return normalizedPath === "/" ? normalizedPath : normalizedPath.replace(/\/+$/, "");
+  if (normalizedPath === "/") {
+    return normalizedPath;
+  }
+  let end = normalizedPath.length;
+
+  while (end > 0 && normalizedPath[end - 1] === "/") {
+    end--;
+  }
+  return normalizedPath.slice(0, end);
 }
 
 function defineEndpoint(
