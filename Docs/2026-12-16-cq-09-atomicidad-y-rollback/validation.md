@@ -44,9 +44,3 @@ La suite crea su propio esquema con UUID y un directorio temporal exclusivo. Ext
 
 Localmente se usó MariaDB 10.4.32. Pasaron las 17 pruebas específicas y las 434 pruebas de regresión (22 suites), el lint y el build de producción del frontend. El backend carece de scripts propios de lint y build. La configuración de CI incluye MariaDB 11.8. No hubo corrida remota de esta rama.
 
-## Texto para la página de auditoría
-
-La fuente de las entradas AUD-21 y AUD-22 no se encontró en el repositorio. Su publicación queda pendiente.
-
-- **AUD-21 · Cerrada en la rama.** Alta, edición, baja lógica, restauración y publicación confirman la acción y su auditoría en una transacción InnoDB. El PDF anterior se conserva ante rollback. Implementación `e8d5f98`, con migración para instalaciones existentes.
-- **AUD-22 · Cerrada en la rama.** Jest y Supertest verificaron rollback y persistencia desde otra conexión MariaDB y comprobaron los archivos antes de la limpieza. Pasaron 17 pruebas específicas y la regresión completa de 434 pruebas. Ver [integración](../../Backend/tests/integration/normativa.atomicidad.test.js), [contrato transaccional](../../Backend/tests/unit/db.transaction.test.js) y [compensación del servicio de archivos](../../Backend/tests/unit/fileService.rollback.test.js). Validación local completa, ejecución remota pendiente.

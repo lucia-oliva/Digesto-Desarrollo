@@ -2,11 +2,8 @@
 
 **Rama** `fix/cq-09-atomicidad-y-rollback`. **Base** `server-desarrollo/main` en `debb1057a10e4879510afc71ecc8000e2ca2f78a`. La implementación está en el commit `e8d5f98`.
 
-## 1. Preparar la base de datos
 
-El dump usaba MyISAM. **En instalaciones existentes, aplicar [la migración](../../db/migrations/CQ-09-innodb.sql) en la base del Digesto antes de habilitar el código nuevo**. Programar la conversión con las escrituras detenidas hasta que las cinco tablas estén en InnoDB. Las instalaciones desde el dump actualizado ya crean las tablas con ese motor. La migración se probó en una base descartable, sin aplicarla a bases de usuarios.
-
-## 2. Coordinar las escrituras y el PDF
+## 1. Coordinar las escrituras y el PDF
 
 Las rutas de normativa autentican, validan y autorizan. Alta y edición aceptan JSON o multipart con los campos `datos` (JSON) y `file` (PDF). Los formularios envían una solicitud por operación. La ruta de archivo almacenada la decide el servidor. Un alta sin PDF guarda una cadena vacía y una edición sin PDF conserva la referencia vigente. Las rutas independientes de subida de archivos siguen disponibles para sus clientes.
 
