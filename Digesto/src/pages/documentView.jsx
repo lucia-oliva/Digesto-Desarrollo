@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
-import { LuArrowRightToLine } from "react-icons/lu";
-import { useEffect, useMemo, useState } from "react";
+import { LuArrowRightToLine, LuChevronDown } from "react-icons/lu";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useLocation, useParams, useNavigate } from "react-router";
 import { PdfViewer } from "../components/ui/PdfViewer";
 import { Loading } from "../components/ui/Ui";
@@ -61,13 +61,34 @@ const tipoNormativaLabel = (valor) => {
 };
 
 function VinculoNormativo({ clase, titulo, onClick, children, comentario }) {
+  const [abierto, setAbierto] = useState(false);
+  const comentarioId = useId();
+
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 max-w-full">
       <button type="button" className={clase} title={titulo} onClick={onClick}>
         {children}
       </button>
-      {comentario && (
-        <p className="mt-1 text-sm whitespace-pre-wrap break-words">{comentario}</p>
+      {comentario?.trim() && (
+        <div className="mt-1">
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs gap-1"
+            aria-expanded={abierto}
+            aria-controls={comentarioId}
+            onClick={() => setAbierto(!abierto)}
+          >
+            {abierto ? "Ocultar comentario" : "Ver comentario"}
+            <LuChevronDown aria-hidden="true" className={abierto ? "rotate-180" : ""} />
+          </button>
+          <p
+            id={comentarioId}
+            hidden={!abierto}
+            className="mt-1 max-w-prose rounded-lg bg-base-200 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
+          >
+            {comentario}
+          </p>
+        </div>
       )}
     </div>
   );
