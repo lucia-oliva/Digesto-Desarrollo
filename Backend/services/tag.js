@@ -105,8 +105,8 @@ function assertAtLeastOneTag(tags) {
   return normalizedTags;
 }
 
-async function getOrCreateTagId(nombre) {
-  const existingTagRow = await db.queryOne(
+async function getOrCreateTagId(nombre, connection) {
+  const existingTagRow = await connection.queryOne(
     "SELECT id FROM tag WHERE nombre = ?",
     [nombre],
   );
@@ -115,7 +115,7 @@ async function getOrCreateTagId(nombre) {
     return existingTagRow.id;
   }
 
-  const result = await db.execute(
+  const result = await connection.execute(
     "INSERT INTO tag (nombre) VALUES (?)",
     [nombre],
   );
@@ -123,28 +123,28 @@ async function getOrCreateTagId(nombre) {
   return result.insertId;
 }
 
-async function setTagsForNormativa(normativaId, tags) {
+async function setTagsForNormativa(normativaId, tags, connection = db) {
   const normalizedTags = assertAtLeastOneTag(tags);
   const desiredTagIds = [];
 
   for (const tag of normalizedTags) {
-    const tagId = await getOrCreateTagId(tag);
+    const tagId = await getOrCreateTagId(tag, connection);
     desiredTagIds.push(tagId);
 
-    const existingLink = await db.queryOne(
+    const existingLink = await connection.queryOne(
       "SELECT 1 FROM tag_normativa WHERE id_normativa = ? AND id_tag = ?",
       [normativaId, tagId],
     );
 
     if (!existingLink) {
-      await db.execute(
+      await connection.execute(
         "INSERT INTO tag_normativa (id_normativa, id_tag) VALUES (?, ?)",
         [normativaId, tagId],
       );
     }
   }
 
-  const currentLinks = await db.query(
+  const currentLinks = await connection.query(
     "SELECT id_tag FROM tag_normativa WHERE id_normativa = ?",
     [normativaId],
   );
@@ -153,7 +153,7 @@ async function setTagsForNormativa(normativaId, tags) {
 
   for (const link of currentLinks) {
     if (!desiredTagIdsSet.has(link.id_tag)) {
-      await db.execute(
+      await connection.execute(
         "DELETE FROM tag_normativa WHERE id_normativa = ? AND id_tag = ?",
         [normativaId, link.id_tag],
       );

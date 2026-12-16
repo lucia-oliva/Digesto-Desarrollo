@@ -1,3 +1,4 @@
+import { normativaPayload } from "../../../api/normativaPayload.js";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 
@@ -237,7 +238,7 @@ function GenericEdit() {
     };
 
     api
-      .post(`/${ruta}/edit`, dataToSend)
+      .post(`/${ruta}/edit`, normativaPayload(entidad, dataToSend, formData.archivo))
       .then((response) => response.data)
       .then(async (data) => {
         if (data?.ok === false) {
@@ -260,70 +261,6 @@ function GenericEdit() {
             id: formData.id,
             password: formData.password.trim(),
           });
-        }
-
-        if (
-          entidad === "normativa" &&
-          formData.archivo instanceof File &&
-          formData.id
-        ) {
-          const formDataUpload = new FormData();
-
-          formDataUpload.append("file", formData.archivo);
-          formDataUpload.append(
-            "resolucion",
-            String(formData.numero),
-          );
-          formDataUpload.append(
-            "anio",
-            String(formData.anio),
-          );
-          formDataUpload.append(
-            "titulo",
-            formData.titulo,
-          );
-          formDataUpload.append(
-            "id_dependencia",
-            String(
-              safeDep || formData.dependencia || "",
-            ),
-          );
-          formDataUpload.append(
-            "id_emisor",
-            String(
-              safeEmi || formData.emisor || "",
-            ),
-          );
-          formDataUpload.append(
-            "tipo_normativa",
-            String(
-              safeTipo || formData.tipo_normativa || "",
-            ),
-          );
-
-          return api
-            .post(
-              `/file/upload/${formData.id}`,
-              formDataUpload,
-            )
-            .then(() => {
-              setAlertData({
-                id: Date.now(),
-                title: "Exito",
-                message: `Entidad ${entidad} editada correctamente.`,
-                error: false,
-              });
-            })
-            .catch((error) => {
-              setAlertData({
-                id: Date.now(),
-                title: "Error",
-                message:
-                  error?.response?.data?.msg ||
-                  "Error al subir archivo PDF",
-                error: true,
-              });
-            });
         }
 
         setFormData({});

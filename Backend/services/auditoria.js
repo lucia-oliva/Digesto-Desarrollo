@@ -63,7 +63,7 @@ async function searchAuditoriaByParameters(
   };
 }
 
-async function crearRegistroAuditoria({ id_normativa, actorId, tipo }) {
+async function crearRegistroAuditoria({ id_normativa, actorId, tipo }, connection = db) {
   try {
     const fecha = new Date().toISOString().split("T")[0];
 
@@ -77,7 +77,7 @@ async function crearRegistroAuditoria({ id_normativa, actorId, tipo }) {
       VALUES (?, ?, ?, ?)
     `;
 
-    await db.execute(sql, [id_normativa, actorId, fecha, tipo]);
+    await connection.execute(sql, [id_normativa, actorId, fecha, tipo]);
 
     return {
       ok: true,
