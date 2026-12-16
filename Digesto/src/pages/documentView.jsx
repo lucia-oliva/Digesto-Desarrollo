@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
-import { LuArrowRightToLine, LuChevronDown } from "react-icons/lu";
-import { useEffect, useId, useMemo, useState } from "react";
+import { LuArrowRightToLine, LuMessageSquareText, LuX } from "react-icons/lu";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useParams, useNavigate } from "react-router";
 import { PdfViewer } from "../components/ui/PdfViewer";
 import { Loading } from "../components/ui/Ui";
@@ -61,8 +61,8 @@ const tipoNormativaLabel = (valor) => {
 };
 
 function VinculoNormativo({ clase, titulo, onClick, children, comentario }) {
-  const [abierto, setAbierto] = useState(false);
-  const comentarioId = useId();
+  const dialogo = useRef(null);
+  const tituloId = useId();
 
   return (
     <div className="min-w-0 max-w-full">
@@ -73,21 +73,37 @@ function VinculoNormativo({ clase, titulo, onClick, children, comentario }) {
         <div className="mt-1">
           <button
             type="button"
-            className="btn btn-ghost btn-xs gap-1"
-            aria-expanded={abierto}
-            aria-controls={comentarioId}
-            onClick={() => setAbierto(!abierto)}
+            className="btn btn-ghost btn-sm gap-1.5 text-primary"
+            aria-haspopup="dialog"
+            onClick={() => dialogo.current.showModal()}
           >
-            {abierto ? "Ocultar comentario" : "Ver comentario"}
-            <LuChevronDown aria-hidden="true" className={abierto ? "rotate-180" : ""} />
+            <LuMessageSquareText aria-hidden="true" />
+            Ver comentario
           </button>
-          <p
-            id={comentarioId}
-            hidden={!abierto}
-            className="mt-1 max-w-prose rounded-lg bg-base-200 px-3 py-2 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
-          >
-            {comentario}
-          </p>
+          <dialog ref={dialogo} aria-labelledby={tituloId} className="modal modal-bottom sm:modal-middle backdrop:bg-slate-950/45">
+            <div className="modal-box flex max-h-[85dvh] w-full max-w-none flex-col overflow-hidden rounded-t-3xl p-0 text-base-content shadow-2xl sm:w-[calc(100%-3rem)] sm:max-w-xl sm:rounded-2xl">
+              <header className="flex shrink-0 items-start justify-between gap-3 border-b border-base-300 px-5 py-4 sm:px-7 sm:py-5">
+                <div className="min-w-0">
+                  <h2 id={tituloId} className="text-lg font-semibold sm:text-xl">Comentario del vínculo</h2>
+                  <p className="mt-1 text-sm text-primary">{children}</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-circle btn-ghost size-11 shrink-0"
+                  aria-label="Cerrar comentario"
+                  onClick={() => dialogo.current.close()}
+                >
+                  <LuX aria-hidden="true" className="size-5" />
+                </button>
+              </header>
+              <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-6">
+                <p className="text-base leading-7 whitespace-pre-wrap [overflow-wrap:anywhere]">{comentario}</p>
+              </div>
+            </div>
+            <form method="dialog" className="modal-backdrop">
+              <button tabIndex={-1} aria-label="Cerrar comentario al pulsar fuera" />
+            </form>
+          </dialog>
         </div>
       )}
     </div>
