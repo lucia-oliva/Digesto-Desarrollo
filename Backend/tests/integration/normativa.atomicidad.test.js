@@ -6,6 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import { randomUUID } from "node:crypto";
 import config from "../../config.js";
+import { buildRelacionesNormativas } from "../../../Digesto/src/pages/admin/Carga/config/mapeo.js";
 import { generateAccessToken } from "../../utils/authToken.js";
 
 const suite = process.env.CQ09_MARIADB_PORT ? describe : describe.skip;
@@ -35,10 +36,12 @@ suite("CQ-09 con MariaDB", () => {
       expect(ddl).toContain("ENGINE=InnoDB");
       await observer.query(ddl.replace("ENGINE=InnoDB", "ENGINE=MyISAM").replaceAll("utf8mb3", "utf8"));
     }
+    await observer.query("CREATE TABLE tipo_normativa (id INT PRIMARY KEY, nombre VARCHAR(100))");
+    await observer.query("INSERT INTO tipo_normativa VALUES (1,'Ordenanza')");
     const migration = await fs.readFile(new URL("../../../db/migrations/CQ-09-innodb.sql", import.meta.url), "utf8");
     for (const stmt of migration.split(";").filter(sql => sql.trim())) await observer.query(stmt);
     const [engines] = await observer.query(
-      "SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=?", [schema],
+      "SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=? AND TABLE_NAME IN (?)", [schema, tables],
     );
     expect(engines.map(row => row.ENGINE)).toEqual(tables.map(() => "InnoDB"));
     await observer.query("CREATE TABLE fallo_observado (punto VARCHAR(64)) ENGINE=MyISAM");
@@ -121,13 +124,21 @@ suite("CQ-09 con MariaDB", () => {
   });
 
   test.each([
-    ["delete", "eliminar", "publicado"], ["post", "restaurar", "eliminada"],
-    ["post", "publicar", "despublicado"],
-  ])("%s %s revierte el estado", async (method, route, estado) => {
+    ["delete", "eliminar", "publicado", "eliminada", "baja"],
+    ["post", "restaurar", "eliminada", "despublicado", "restauracion"],
+    ["post", "publicar", "despublicado", "publicado", "re-publicacion"],
+  ])("%s %s revierte el estado", async (method, route, estado, destino, evento) => {
     await observer.query("UPDATE normativa SET estado=? WHERE id=1", [estado]);
     const before = await snapshot();
     await rejectInsert("auditoria_normativa");
     await comprobarRollback(await send(method, route + "/1"), before, "auditoria_normativa");
+    await observer.query("DROP TRIGGER rechazar");
+    await send(method, route + "/1").expect(200);
+    const final = await snapshot();
+    expect(final.normativa[0].estado).toBe(destino);
+    expect(final.auditoria_normativa).toEqual([expect.objectContaining({
+      id_normativa: 1, tipo: evento, id_usuario: 7,
+    })]);
   });
 
   test("alta completa con PDF", async () => {
@@ -143,6 +154,54 @@ suite("CQ-09 con MariaDB", () => {
     expect(rows.auditoria_normativa).toEqual([expect.objectContaining({ id_usuario: 7, id_normativa: id, tipo: "alta" })]);
     expect(await fs.readFile(path.join(dir, norma.archivo))).toEqual(pdf);
     expect((await fs.readdir(dir)).sort()).toEqual([norma.archivo, "original.pdf"].sort());
+  });
+
+  test("cada vínculo conserva su comentario en ambas fichas después de editar", async () => {
+    const acciones = [
+      { id: 1, accion: 1, comentario: "Modifica el artículo 2" },
+      { id: 1, accion: 3, comentario: "Complementa el anexo" },
+    ];
+    const alta = await withPdf("create", {
+      ...data, estado: "publicado", normativas_modificadas: acciones,
+    });
+    expect(alta.status).toBe(201);
+    const id = alta.body.id;
+    const [links] = await observer.query(
+      "SELECT id, id_acciones, comentario FROM relacion WHERE normativa_complementaria=? ORDER BY id", [id],
+    );
+    expect(links.map(row => row.comentario)).toEqual(acciones.map(a => a.comentario));
+    const comentario = "Anexo actualizado";
+    const originales = links.map(row => ({
+      id: 1, id_relacion: row.id, accion: row.id_acciones, comentario: row.comentario,
+    }));
+    const cambios = buildRelacionesNormativas({
+      cambia_normativa: "SI", _originalesNormativas: originales,
+      normativas_modificadas: [originales[0], { ...originales[1], comentario }],
+    });
+    expect(cambios).toEqual([{ id_relacion: links[1].id, accion: 3, comentario, estado: "modificar" }]);
+    const edicion = await send("post", "edit").send({
+      ...edit, id, estado: "publicado",
+      normativas_modificadas: cambios,
+    });
+    expect(edicion.status).toBe(200);
+    const esperados = [acciones[0].comentario, comentario];
+    const [finales] = await observer.query(
+      "SELECT comentario FROM relacion WHERE normativa_complementaria=? ORDER BY id", [id],
+    );
+    expect(finales.map(row => row.comentario)).toEqual(esperados);
+    for (const ruta of ["1", "complementaria/" + id]) {
+      const ficha = await request(app).get("/api/relaciones/" + ruta);
+      expect(ficha.status).toBe(200);
+      const visibles = ficha.body.data.filter(row => row.normativa_complementaria === id);
+      expect(visibles.sort((a,b) => a.id - b.id).map(row => row.comentario)).toEqual(esperados);
+    }
+    await observer.query("UPDATE normativa SET estado='despublicado' WHERE id=?", [id]);
+    const fichaPublica = await request(app).get("/api/relaciones/1").expect(200);
+    expect(fichaPublica.body.data.filter(row => row.normativa_complementaria === id)
+      .map(row => row.comentario)).toEqual([null, null]);
+    const fichaAdmin = await request(app).get("/api/relaciones/1")
+      .set("Authorization", "Bearer " + token).expect(200);
+    expect(fichaAdmin.body.data.find(row => row.id === links[1].id).comentario).toBe(comentario);
   });
 
   test("el reemplazo confirmado retira el PDF anterior", async () => {

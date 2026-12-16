@@ -60,6 +60,19 @@ const tipoNormativaLabel = (valor) => {
   return str;
 };
 
+function VinculoNormativo({ clase, titulo, onClick, children, comentario }) {
+  return (
+    <div className="min-w-0">
+      <button type="button" className={clase} title={titulo} onClick={onClick}>
+        {children}
+      </button>
+      {comentario && (
+        <p className="mt-1 text-sm whitespace-pre-wrap break-words">{comentario}</p>
+      )}
+    </div>
+  );
+}
+
 function MetaGrid({ normativa }) {
   return (
     <div className="mt-4 sm:mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
@@ -339,17 +352,17 @@ function DocumentView({ variant = "auto" }) {
                     };
 
                     return (
-                      <button
+                      <VinculoNormativo
                         key={`in-${v.id}`}
-                        type="button"
-                        className={`badge ${meta.className} cursor-pointer py-5`}
+                        comentario={v.comentario}
+                        clase={`badge ${meta.className} cursor-pointer py-5`}
                         onClick={() =>
                           navigate(basePath + v.normativa_complementaria)
                         }
-                        title={v.comp_titulo || undefined}
+                        titulo={v.comp_titulo || undefined}
                       >
                         {meta.label_entrada} {renderCompTexto(v)}
-                      </button>
+                      </VinculoNormativo>
                     );
                   })}
                 </div>
@@ -364,17 +377,17 @@ function DocumentView({ variant = "auto" }) {
                     };
 
                     return (
-                      <button
+                      <VinculoNormativo
                         key={`out-${v.id}`}
-                        type="button"
-                        className={`badge ${meta.className} cursor-pointer`}
+                        comentario={v.comentario}
+                        clase={`badge ${meta.className} cursor-pointer`}
                         onClick={() =>
                           navigate(basePath + v.normativa_original)
                         }
-                        title={v.orig_titulo || undefined}
+                        titulo={v.orig_titulo || undefined}
                       >
                         {meta.label_salida} {renderOrigTexto(v)}
-                      </button>
+                      </VinculoNormativo>
                     );
                   })}
                 </div>
@@ -440,17 +453,17 @@ function DocumentView({ variant = "auto" }) {
                       };
 
                       return (
-                        <button
+                        <VinculoNormativo
                           key={`in-${v.id}`}
-                          type="button"
-                          className={`badge ${meta.className} cursor-pointer`}
+                          comentario={v.comentario}
+                          clase={`badge ${meta.className} cursor-pointer`}
                           onClick={() =>
                             navigate(basePath + v.normativa_complementaria)
                           }
-                          title={v.comp_titulo || undefined}
+                          titulo={v.comp_titulo || undefined}
                         >
                           {meta.label_entrada} {renderCompTexto(v)}
-                        </button>
+                        </VinculoNormativo>
                       );
                     })}
                   </div>
@@ -465,17 +478,17 @@ function DocumentView({ variant = "auto" }) {
                       };
 
                       return (
-                        <button
+                        <VinculoNormativo
                           key={`out-${v.id}`}
-                          type="button"
-                          className={`badge ${meta.className} cursor-pointer`}
+                          comentario={v.comentario}
+                          clase={`badge ${meta.className} cursor-pointer`}
                           onClick={() =>
                             navigate(basePath + v.normativa_original)
                           }
-                          title={v.orig_titulo || undefined}
+                          titulo={v.orig_titulo || undefined}
                         >
                           {meta.label_salida} {renderOrigTexto(v)}
-                        </button>
+                        </VinculoNormativo>
                       );
                     })}
                   </div>
@@ -627,17 +640,17 @@ function DocumentView({ variant = "auto" }) {
                     };
 
                     return (
-                      <button
+                      <VinculoNormativo
                         key={`in-${v.id}`}
-                        type="button"
-                        className={`badge ${meta.className} cursor-pointer`}
+                        comentario={v.comentario}
+                        clase={`badge ${meta.className} cursor-pointer`}
                         onClick={() =>
                           navigate(basePath + v.normativa_complementaria)
                         }
-                        title={v.comp_titulo || undefined}
+                        titulo={v.comp_titulo || undefined}
                       >
                         {meta.label_entrada} {renderCompTexto(v)}
-                      </button>
+                      </VinculoNormativo>
                     );
                   })}
                 </div>
@@ -652,17 +665,17 @@ function DocumentView({ variant = "auto" }) {
                     };
 
                     return (
-                      <button
+                      <VinculoNormativo
                         key={`out-${v.id}`}
-                        type="button"
-                        className={`badge ${meta.className} cursor-pointer`}
+                        comentario={v.comentario}
+                        clase={`badge ${meta.className} cursor-pointer`}
                         onClick={() =>
                           navigate(basePath + v.normativa_original)
                         }
-                        title={v.orig_titulo || undefined}
+                        titulo={v.orig_titulo || undefined}
                       >
                         {meta.label_salida} {renderOrigTexto(v)}
-                      </button>
+                      </VinculoNormativo>
                     );
                   })}
                 </div>
@@ -757,17 +770,17 @@ function DocumentView({ variant = "auto" }) {
                           };
 
                           return (
-                            <button
+                            <VinculoNormativo
                               key={`in-${v.id}`}
-                              type="button"
-                              className={`badge ${meta.className} cursor-pointer`}
+                              comentario={v.comentario}
+                              clase={`badge ${meta.className} cursor-pointer`}
                               onClick={() =>
                                 navigate(basePath + v.normativa_complementaria)
                               }
-                              title={v.comp_titulo || undefined}
+                              titulo={v.comp_titulo || undefined}
                             >
                               {meta.label_entrada} {renderCompTexto(v)}
-                            </button>
+                            </VinculoNormativo>
                           );
                         })}
                       </div>
@@ -782,17 +795,17 @@ function DocumentView({ variant = "auto" }) {
                           };
 
                           return (
-                            <button
+                            <VinculoNormativo
                               key={`out-${v.id}`}
-                              type="button"
-                              className={`badge ${meta.className} cursor-pointer`}
+                              comentario={v.comentario}
+                              clase={`badge ${meta.className} cursor-pointer`}
                               onClick={() =>
                                 navigate(basePath + v.normativa_original)
                               }
-                              title={v.orig_titulo || undefined}
+                              titulo={v.orig_titulo || undefined}
                             >
                               {meta.label_salida} {renderOrigTexto(v)}
-                            </button>
+                            </VinculoNormativo>
                           );
                         })}
                       </div>

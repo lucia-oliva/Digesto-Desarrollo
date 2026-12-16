@@ -17,7 +17,7 @@ router.get(
   }),
   asyncHandler(async (req, res) => {
     const { id } = req.params;
-    const vinculos = await normativaVinculosDB.getByNormativaOriginal(id);
+    const vinculos = await normativaVinculosDB.getByNormativaOriginal(id, req.user);
     res.json({ data: vinculos });
   })
 );

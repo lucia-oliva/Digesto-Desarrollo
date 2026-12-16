@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import NormativaTable from "../../../../components/Table/NormativasTable";
 import GenericFilterSearch from "../../../../components/SearchFilter/SearchFilter";
 import PropTypes from "prop-types";
-import { toAccionText, isChanged, toAccionId } from "../config/mapeo";
+import { toAccionText, toAccionId } from "../config/mapeo";
 import { PiPencilSimpleLineFill } from "react-icons/pi";
 import { FaTrash } from "react-icons/fa";
 import { Alert } from "../../../../components/ui/Ui";
@@ -82,153 +82,47 @@ function PasoNormativasModificadas({ formData, setFormData, onNext, onBack }) {
   const [uiError, setUiError] = useState(null);
   const [showErrors, setShowErrors] = useState(false);
 
-  const originalesMap = new Map(
-    (formData._originalesNormativas || []).map((n) => [
-      n.id,
-      {
-        id_relacion: n.id_relacion,
-        accion: toAccionId(n.accion),
-        comentario: n.comentario || "",
-      },
-    ]),
-  );
+  const [modal, setModal] = useState(null);
+  const seleccionadas = formData.normativas_modificadas || [];
 
-  const handleSearch = (formValues) => {
-    setFilters(formValues);
-  };
+  const handleSearch = (formValues) => setFilters(formValues);
 
-  const abrirModalNueva = (item) => {
-    setFormData((prev) => ({
+  const abrirModalNueva = (item) => setModal({ item, accion: "", comentario: "" });
+  const abrirModalEditar = (item) => setModal({
+    item, editando: true, accion: toAccionText(toAccionId(item.accion)), comentario: item.comentario || "",
+  });
+  const cerrarModal = () => setModal(null);
+
+  const eliminarSeleccionada = (item) => {
+    setFormData(prev => ({
       ...prev,
-      modalSeleccionarNormativa: item,
-      accionSeleccionada: "",
-      comentarioSeleccionado: "",
-      editingSelectedKey: null,
-    }));
-  };
-
-  const abrirModalEditar = (seleccionada) => {
-    setFormData((prev) => ({
-      ...prev,
-      modalSeleccionarNormativa: {
-        id: seleccionada.id,
-        titulo: seleccionada.titulo,
-      },
-      accionSeleccionada: String(toAccionId(seleccionada.accion) || ""),
-      comentarioSeleccionado: seleccionada.comentario || "",
-      editingSelectedKey: `${seleccionada.id}-${toAccionId(seleccionada.accion)}`,
-    }));
-  };
-
-  const eliminarSeleccionada = (seleccionada) => {
-    const original = originalesMap.get(seleccionada.id);
-    const eraOriginal = !!original;
-    setFormData((prev) => ({
-      ...prev,
-      normativas_modificadas: (prev.normativas_modificadas || []).filter(
-  (n) =>
-    !(
-      n.id === seleccionada.id &&
-      toAccionId(n.accion) === toAccionId(seleccionada.accion)
-    ),
-      ),
-      normativas_bajas: eraOriginal
-        ? [
-            ...(prev.normativas_bajas || []),
-            original?.id_relacion
-              ? { id_relacion: original.id_relacion, estado: "eliminar" }
-              : null,
-          ].filter(Boolean)
-        : prev.normativas_bajas || [],
+      normativas_modificadas: prev.normativas_modificadas.filter(n => n !== item),
+      normativas_bajas: item.id_relacion
+        ? [...(prev.normativas_bajas || []), { id_relacion: item.id_relacion, estado: "eliminar" }]
+        : prev.normativas_bajas,
     }));
   };
 
   const confirmarSeleccion = () => {
-    const nueva = {
-      id: formData.modalSeleccionarNormativa.id,
-      titulo: formData.modalSeleccionarNormativa.titulo,
-      accion: toAccionId(formData.accionSeleccionada),
-      comentario: formData.comentarioSeleccionado || "",
+    const accion = toAccionId(modal.accion);
+    const coincidencia = seleccionadas.find(n => n.id === modal.item.id && toAccionId(n.accion) === accion);
+    if (modal.editando && coincidencia && coincidencia !== modal.item) {
+      setModal({ ...modal, error: "Esa acción ya está seleccionada para esta normativa." });
+      return;
+    }
+
+    const anterior = modal.editando ? modal.item : coincidencia;
+    const relacion = {
+      ...anterior, id: modal.item.id, titulo: modal.item.titulo, accion, comentario: modal.comentario,
     };
-
-    setFormData((prev) => {
-      const lista = prev.normativas_modificadas || [];
-      const esEdicion = !!prev.editingSelectedKey;
-      const original = originalesMap.get(nueva.id) || null;
-      const yaEraOriginal = !!original;
-
-      let estado;
-      if (!yaEraOriginal) estado = "nueva";
-      else if (original && isChanged(original, nueva)) estado = "modificar";
-
-      if (esEdicion) {
-        const conEstado =
-          estado === "modificar" && original?.id_relacion
-            ? { ...nueva, estado, id_relacion: original.id_relacion }
-            : estado
-              ? { ...nueva, estado }
-              : { ...nueva };
-
-const actualizada = lista.map((n) =>
-  `${n.id}-${toAccionId(n.accion)}` === prev.editingSelectedKey
-    ? { ...n, ...conEstado }
-    : n,
-);
-        const {
-          // eslint-disable-next-line no-unused-vars
-          modalSeleccionarNormativa,
-          // eslint-disable-next-line no-unused-vars
-          accionSeleccionada,
-          // eslint-disable-next-line no-unused-vars
-          comentarioSeleccionado,
-          // eslint-disable-next-line no-unused-vars
-            editingSelectedKey,
-          ...rest
-        } = prev;
-        return { ...rest, normativas_modificadas: actualizada };
-      }
-
-      const yaExiste = lista.some(
-  (n) => n.id === nueva.id && toAccionId(n.accion) === nueva.accion,
-);
-      const conEstado =
-        estado === "modificar" && original?.id_relacion
-          ? { ...nueva, estado, id_relacion: original.id_relacion }
-          : estado
-            ? { ...nueva, estado }
-            : nueva;
-
-   const nuevasNormativas = yaExiste
-  ? lista.map((n) =>
-      n.id === nueva.id && toAccionId(n.accion) === nueva.accion
-        ? { ...n, ...conEstado }
-        : n,
-    )
-  : [...lista, conEstado];
-
-      const {
-        // eslint-disable-next-line no-unused-vars
-        modalSeleccionarNormativa,
-        // eslint-disable-next-line no-unused-vars
-        accionSeleccionada,
-        // eslint-disable-next-line no-unused-vars
-        comentarioSeleccionado,
-        // eslint-disable-next-line no-unused-vars
-       editingSelectedKey,
-        ...rest
-      } = prev;
-      return { ...rest, normativas_modificadas: nuevasNormativas };
-    });
-  };
-
-  const cerrarModal = () =>
-    setFormData((prev) => ({
+    setFormData(prev => ({
       ...prev,
-      modalSeleccionarNormativa: null,
-      accionSeleccionada: "",
-      comentarioSeleccionado: "",
-      editingSelectedKey: null,
+      normativas_modificadas: anterior
+        ? prev.normativas_modificadas.map(n => n === anterior ? relacion : n)
+        : [...(prev.normativas_modificadas || []), relacion],
     }));
+    cerrarModal();
+  };
 
   const handleNext = () => {
     setShowErrors(true);
@@ -274,28 +168,25 @@ const actualizada = lista.map((n) =>
     }
   }, [formData.normativas_modificadas, uiError]);
 
-  const ModalSeleccionarNormativa = formData.modalSeleccionarNormativa && (
+  const ModalSeleccionarNormativa = modal && (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3">
       <div className="bg-base-100 p-6 rounded-lg shadow-lg w-full max-w-lg">
         <h3 className="font-bold text-lg mb-4">
-          {formData.editingSelectedKey
+          {modal.editando
             ? "Editar normativa"
             : "Seleccionar normativa"}
           {": "}
           <span className="font-normal">
-            {formData.modalSeleccionarNormativa.titulo}
+            {modal.item.titulo}
           </span>
         </h3>
 
         <label className="label">Tipo de acción</label>
         <select
           className="select select-bordered w-full"
-          value={formData.accionSeleccionada || ""}
+          value={modal.accion}
           onChange={(e) =>
-            setFormData((prev) => ({
-              ...prev,
-              accionSeleccionada: e.target.value,
-            }))
+            setModal({ ...modal, accion: e.target.value, error: "" })
           }
         >
           <option value="">Seleccionar</option>
@@ -309,15 +200,13 @@ const actualizada = lista.map((n) =>
           className="textarea textarea-bordered w-full"
           rows={3}
           placeholder="Escriba un comentario sobre esta acción..."
-          value={formData.comentarioSeleccionado || ""}
+          value={modal.comentario}
           onChange={(e) =>
-            setFormData((prev) => ({
-              ...prev,
-              comentarioSeleccionado: e.target.value,
-            }))
+            setModal({ ...modal, comentario: e.target.value, error: "" })
           }
         />
 
+        {modal.error && <p role="alert" className="text-error">{modal.error}</p>}
         <div className="flex justify-end gap-3 mt-4">
           <button className="btn btn-outline" onClick={cerrarModal}>
             Cancelar
@@ -325,11 +214,8 @@ const actualizada = lista.map((n) =>
 
           <button
             className="btn btn-primary"
-            disabled={!formData.accionSeleccionada}
-            onClick={() => {
-              confirmarSeleccion();
-              cerrarModal();
-            }}
+            disabled={!modal.accion}
+            onClick={confirmarSeleccion}
           >
             Confirmar
           </button>
