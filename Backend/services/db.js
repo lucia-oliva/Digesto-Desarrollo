@@ -98,6 +98,9 @@ export async function transaction(fn) {
       return normalizeResult(sql, rowsOrResult);
     };
 
+    tx.execute = tx;
+    tx.query = tx;
+    tx.queryOne = async (sql, params) => (await tx(sql, params))[0] ?? null;
     const result = await fn(tx);
 
     await conn.commit();

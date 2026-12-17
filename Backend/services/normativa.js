@@ -1,3 +1,4 @@
+import { guardarConArchivo } from "./normativaArchivo.js";
 import db from "./db.js";
 import tagService from "./tag.js";
 import auditoriaService from "./auditoria.js";
@@ -61,8 +62,13 @@ async function getNormativaCompletaById(id) {
   };
 }
 
-async function updateModificacion({ id_relacion, accion, comentario }) {
-  const result = await db.execute(
+async function registrarAuditoria(evento, connection) {
+  const result = await auditoriaService.crearRegistroAuditoria(evento, connection);
+  if (!result.ok) throw new Error(result.message);
+}
+
+async function updateModificacion({ id_relacion, accion, comentario }, connection = db) {
+  const result = await connection.execute(
     "UPDATE relacion SET id_acciones = ?, comentario = ? WHERE id = ?",
     [accion, comentario, id_relacion],
   );
@@ -76,8 +82,8 @@ async function updateModificacion({ id_relacion, accion, comentario }) {
   };
 }
 
-async function eliminarRelacionesDeNormativa(normativaId) {
-  const exists = await db.queryOne(
+async function eliminarRelacionesDeNormativa(normativaId, connection = db) {
+  const exists = await connection.queryOne(
     "SELECT id FROM relacion WHERE normativa_complementaria = ? LIMIT 1",
     [normativaId],
   );
@@ -89,7 +95,7 @@ async function eliminarRelacionesDeNormativa(normativaId) {
     };
   }
 
-  const delRes = await db.execute(
+  const delRes = await connection.execute(
     "DELETE FROM relacion WHERE normativa_complementaria = ?",
     [normativaId],
   );
@@ -104,6 +110,7 @@ async function editNormativaModificada(
   normativas_modificadas,
   normativaId,
   fechaSubida,
+  connection = db,
 ) {
   for (const mod of normativas_modificadas) {
     const { id, id_relacion, accion, comentario, estado } = mod;
@@ -121,7 +128,7 @@ async function editNormativaModificada(
           throw httpError(400, "Falta 'id_relacion' para eliminar");
         }
 
-        await deleteModificacion(id_relacion);
+        await deleteModificacion(id_relacion, connection);
         break;
 
       case "nueva":
@@ -135,7 +142,7 @@ async function editNormativaModificada(
           comentario,
           fechaSubida,
           normativaId,
-        });
+        }, connection);
         break;
 
       case "modificar":
@@ -150,7 +157,7 @@ async function editNormativaModificada(
           id_relacion,
           accion,
           comentario,
-        });
+        }, connection);
         break;
 
       default:
@@ -159,80 +166,81 @@ async function editNormativaModificada(
   }
 }
 
-async function edit(data, actorId) {
-  const {
-    id,
-    id_emisor,
-    titulo,
-    numero,
-    fecha_normativa,
-    id_dependencia,
-    id_tipo_normativa,
-    resumen,
-    estado,
-    archivo,
-    anio,
-    cambia_normativa,
-    tags,
-    normativas_modificadas,
-  } = data;
+async function edit(data, actorId, file) {
+  return guardarConArchivo(file, data.id, async (connection, filename) => {
+    const {
+      id,
+      id_emisor,
+      titulo,
+      numero,
+      fecha_normativa,
+      id_dependencia,
+      id_tipo_normativa,
+      resumen,
+      estado,
+      anio,
+      cambia_normativa,
+      tags,
+      normativas_modificadas,
+    } = data;
 
-  const id_interdependencia = 0;
+    const id_interdependencia = 0;
 
-  const sqlUpdate = `
-    UPDATE normativa
-    SET numero = ?, anio = ?, titulo = ?, resumen = ?, fecha_normativa = ?,
-        id_dependencia = ?, id_emisor = ?, id_tipo_normativa = ?, estado = ?,
-        archivo = ?, id_interdependencia = ?
-    WHERE id = ?
-  `;
+    const sqlUpdate = `
+      UPDATE normativa
+      SET numero = ?, anio = ?, titulo = ?, resumen = ?, fecha_normativa = ?,
+          id_dependencia = ?, id_emisor = ?, id_tipo_normativa = ?, estado = ?,
+          archivo = COALESCE(?, archivo), id_interdependencia = ?
+      WHERE id = ?
+    `;
 
-  const upd = await db.execute(sqlUpdate, [
-    numero,
-    anio,
-    titulo,
-    resumen,
-    fecha_normativa,
-    id_dependencia,
-    id_emisor,
-    id_tipo_normativa,
-    estado,
-    archivo,
-    id_interdependencia,
-    id,
-  ]);
+    const upd = await connection.execute(sqlUpdate, [
+      numero,
+      anio,
+      titulo,
+      resumen,
+      fecha_normativa,
+      id_dependencia,
+      id_emisor,
+      id_tipo_normativa,
+      estado,
+      filename,
+      id_interdependencia,
+      id,
+    ]);
 
-  if (upd.affectedRows === 0) {
-    throw httpError(404, `No se encontró la normativa con ID ${id}`);
-  }
+    if (upd.affectedRows === 0) {
+      throw httpError(404, `No se encontró la normativa con ID ${id}`);
+    }
 
-  await tagService.setTagsForNormativa(id, tags);
+    await tagService.setTagsForNormativa(id, tags, connection);
 
-  const fechaSubida = new Date().toISOString().split("T")[0];
+    const fechaSubida = new Date().toISOString().split("T")[0];
 
-  if (
-    cambia_normativa === "SI" &&
-    Array.isArray(normativas_modificadas) &&
-    normativas_modificadas.length > 0
-  ) {
-    await editNormativaModificada(normativas_modificadas, id, fechaSubida);
-  } else if (cambia_normativa === "NO") {
-    await eliminarRelacionesDeNormativa(id);
-  }
+    if (
+      cambia_normativa === "SI" &&
+      Array.isArray(normativas_modificadas) &&
+      normativas_modificadas.length > 0
+    ) {
+      await editNormativaModificada(normativas_modificadas, id, fechaSubida, connection);
+    } else if (cambia_normativa === "NO") {
+      await eliminarRelacionesDeNormativa(id, connection);
+    }
 
-    await auditoriaService.crearRegistroAuditoria({
+    await registrarAuditoria({
       id_normativa: id,
       actorId,
       tipo: "modificacion",
-    });
-  
-  return {
-    message: `Normativa ${id} editada correctamente`,
-  };
+    }, connection);
+
+    return {
+      message: `Normativa ${id} editada correctamente`,
+    };
+  });
 }
 
-async function deleteModificacion(id) {
-  const result = await db.execute("DELETE FROM relacion WHERE id = ?", [id]);
+async function deleteModificacion(id, connection = db) {
+  const result = await connection.execute("DELETE FROM relacion WHERE id = ?", [id]);
 
   if (result.affectedRows === 0) {
     throw httpError(404, `No se encontró la relación con ID ${id}`);
@@ -249,8 +257,8 @@ async function registrarModificacion({
   comentario,
   fechaSubida,
   normativaId,
-}) {
-  const result = await db.execute(
+}, connection = db) {
+  const result = await connection.execute(
     `
       INSERT INTO relacion (
         normativa_original,
@@ -274,43 +282,9 @@ async function registrarModificacion({
   };
 }
 
-async function create(data, actorId) {
-  const {
-    numero,
-    anio,
-    titulo,
-    resumen,
-    fecha,
-    dependencia,
-    emisor,
-    tipo_normativa,
-    estado,
-    tags,
-    archivo,
-    normativas_modificadas,
-  } = data;
-
-  const fechaSubida = new Date().toISOString().split("T")[0];
-
-  const result = await db.execute(
-    `
-      INSERT INTO normativa (
-        numero,
-        anio,
-        titulo,
-        resumen,
-        fecha_normativa,
-        id_dependencia,
-        id_emisor,
-        id_tipo_normativa,
-        estado,
-        archivo,
-        fecha_alta,
-        id_creador
-      )
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `,
-    [
+async function create(data, actorId, file) {
+  return guardarConArchivo(file, null, async (connection, filename) => {
+    const {
       numero,
       anio,
       titulo,
@@ -320,84 +294,121 @@ async function create(data, actorId) {
       emisor,
       tipo_normativa,
       estado,
-      archivo,
-      fechaSubida,
-      actorId,
-    ],
-  );
+      tags,
+      normativas_modificadas,
+    } = data;
 
-  if (result.affectedRows === 0) {
-    throw httpError(400, "No se pudo crear la normativa");
-  }
+    const fechaSubida = new Date().toISOString().split("T")[0];
 
-  const normativaId = result.insertId;
+    const result = await connection.execute(
+      `
+        INSERT INTO normativa (
+          numero,
+          anio,
+          titulo,
+          resumen,
+          fecha_normativa,
+          id_dependencia,
+          id_emisor,
+          id_tipo_normativa,
+          estado,
+          archivo,
+          fecha_alta,
+          id_creador
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `,
+      [
+        numero,
+        anio,
+        titulo,
+        resumen,
+        fecha,
+        dependencia,
+        emisor,
+        tipo_normativa,
+        estado,
+        filename ?? "",
+        fechaSubida,
+        actorId,
+      ],
+    );
 
-  if (
-    Array.isArray(normativas_modificadas) &&
-    normativas_modificadas.length > 0
-  ) {
-    for (const mod of normativas_modificadas) {
-      const { id, accion, comentario } = mod;
+    if (result.affectedRows === 0) {
+      throw httpError(400, "No se pudo crear la normativa");
+    }
 
-      if (id && accion) {
-        await registrarModificacion({
-          id,
-          accion,
-          comentario,
-          fechaSubida,
-          normativaId,
-        });
+    const normativaId = result.insertId;
+
+    if (
+      Array.isArray(normativas_modificadas) &&
+      normativas_modificadas.length > 0
+    ) {
+      for (const mod of normativas_modificadas) {
+        const { id, accion, comentario } = mod;
+
+        if (id && accion) {
+          await registrarModificacion({
+            id,
+            accion,
+            comentario,
+            fechaSubida,
+            normativaId,
+          }, connection);
+        }
       }
     }
-  }
 
-  await tagService.setTagsForNormativa(normativaId, tags);
+    await tagService.setTagsForNormativa(normativaId, tags, connection);
 
-    await auditoriaService.crearRegistroAuditoria({
+    await registrarAuditoria({
       id_normativa: normativaId,
       actorId,
       tipo: "alta",
-    });
+    }, connection);
 
-  return {
-    id: normativaId,
-    message: "Normativa creada correctamente",
-  };
+    return {
+      id: normativaId,
+      message: "Normativa creada correctamente",
+    };
+  });
 }
 
 async function eliminar(id, actorId, motivo = null) {
-  const row = await db.queryOne("SELECT estado FROM normativa WHERE id = ?", [
-    id,
-  ]);
+  return db.transaction(async (connection) => {
+    const row = await connection.queryOne("SELECT estado FROM normativa WHERE id = ? FOR UPDATE", [
+      id,
+    ]);
 
-  if (!row) {
-    throw httpError(404, `Normativa ${id} no encontrada`);
-  }
+    if (!row) {
+      throw httpError(404, `Normativa ${id} no encontrada`);
+    }
 
-  if (row.estado === "eliminada") {
-    return {
-      message: "La normativa ya estaba eliminada",
-    };
-  }
+    if (row.estado === "eliminada") {
+      return {
+        message: "La normativa ya estaba eliminada",
+      };
+    }
 
-  const result = await db.execute(
-    "UPDATE normativa SET estado = 'eliminada' WHERE id = ?",
-    [id],
-  );
+    const result = await connection.execute(
+      "UPDATE normativa SET estado = 'eliminada' WHERE id = ?",
+      [id],
+    );
 
-  if (result.affectedRows === 0) {
-    throw httpError(400, "No se pudo actualizar la normativa");
-  }
+    if (result.affectedRows === 0) {
+      throw httpError(400, "No se pudo actualizar la normativa");
+    }
 
-    await auditoriaService.crearRegistroAuditoria({
+    await registrarAuditoria({
       id_normativa: id,
       actorId,
       tipo: "baja",
-    });
+    }, connection);
 
-  return {
-    message: "Normativa marcada como eliminada",
-  };
+    return {
+      message: "Normativa marcada como eliminada",
+    };
+  });
 }
 
 async function getAllYears() {
@@ -749,69 +760,73 @@ async function getMostPopularNormatives() {
 }
 
 async function restaurar(id, actorId) {
-  const row = await db.queryOne("SELECT estado FROM normativa WHERE id = ?", [
-    id,
-  ]);
+  return db.transaction(async (connection) => {
+    const row = await connection.queryOne("SELECT estado FROM normativa WHERE id = ? FOR UPDATE", [
+      id,
+    ]);
 
-  if (!row) {
-    throw httpError(404, `Normativa ${id} no encontrada`);
-  }
+    if (!row) {
+      throw httpError(404, `Normativa ${id} no encontrada`);
+    }
 
-  if (row.estado !== "eliminada") {
-    throw httpError(400, "Solo se pueden restaurar normativas eliminadas");
-  }
+    if (row.estado !== "eliminada") {
+      throw httpError(400, "Solo se pueden restaurar normativas eliminadas");
+    }
 
-  const result = await db.execute(
-    "UPDATE normativa SET estado = 'despublicado' WHERE id = ?",
-    [id],
-  );
+    const result = await connection.execute(
+      "UPDATE normativa SET estado = 'despublicado' WHERE id = ?",
+      [id],
+    );
 
-  if (result.affectedRows === 0) {
-    throw httpError(400, "No se pudo restaurar la normativa");
-  }
+    if (result.affectedRows === 0) {
+      throw httpError(400, "No se pudo restaurar la normativa");
+    }
 
-    await auditoriaService.crearRegistroAuditoria({
+    await registrarAuditoria({
       id_normativa: id,
       actorId,
       tipo: "restauracion",
-    });
+    }, connection);
 
-  return {
-    message: "Normativa restaurada a 'despublicada'",
-  };
+    return {
+      message: "Normativa restaurada a 'despublicada'",
+    };
+  });
 }
 
 async function publicar(id, actorId) {
-  const row = await db.queryOne("SELECT estado FROM normativa WHERE id = ?", [
-    id,
-  ]);
+  return db.transaction(async (connection) => {
+    const row = await connection.queryOne("SELECT estado FROM normativa WHERE id = ? FOR UPDATE", [
+      id,
+    ]);
 
-  if (!row) {
-    throw httpError(404, `Normativa ${id} no encontrada`);
-  }
+    if (!row) {
+      throw httpError(404, `Normativa ${id} no encontrada`);
+    }
 
-  if (row.estado !== "despublicado") {
-    throw httpError(400, "Solo se pueden publicar normativas despublicadas");
-  }
+    if (row.estado !== "despublicado") {
+      throw httpError(400, "Solo se pueden publicar normativas despublicadas");
+    }
 
-  const result = await db.execute(
-    "UPDATE normativa SET estado = 'publicado' WHERE id = ?",
-    [id],
-  );
+    const result = await connection.execute(
+      "UPDATE normativa SET estado = 'publicado' WHERE id = ?",
+      [id],
+    );
 
-  if (result.affectedRows === 0) {
-    throw httpError(400, "No se pudo publicar la normativa");
-  }
+    if (result.affectedRows === 0) {
+      throw httpError(400, "No se pudo publicar la normativa");
+    }
 
-    await auditoriaService.crearRegistroAuditoria({
+    await registrarAuditoria({
       id_normativa: id,
       actorId,
       tipo: "re-publicacion",
-    });
+    }, connection);
 
-  return {
-    message: "Normativa publicada correctamente",
-  };
+    return {
+      message: "Normativa publicada correctamente",
+    };
+  });
 }
 
 async function searchNormativaDespublicadasByParameters(

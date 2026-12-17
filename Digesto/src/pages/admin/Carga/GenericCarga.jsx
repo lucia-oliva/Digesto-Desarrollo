@@ -1,3 +1,4 @@
+import { normativaPayload } from "../../../api/normativaPayload.js";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import PasoSeleccionTipo from "./Steps/pasoSeleccionTipo.jsx";
@@ -54,11 +55,13 @@ function GenericCarga() {
     const ruta = getRuta(entidad);
 
     try {
-      const response = await api.post(`/${ruta}/create`, {
+      const payload = {
         ...dataToSend,
         archivo: dataToSend.archivo?.name || "",
         user,
-      });
+      };
+      const response = await api.post(`/${ruta}/create`,
+        normativaPayload(entidad, payload, formData.archivo));
 
       const data = response.data;
 
@@ -70,24 +73,6 @@ function GenericCarga() {
           error: true,
         });
         return;
-      }
-
-      if (
-        entidad === "normativa" &&
-        dataToSend.archivo instanceof File &&
-        data?.id
-      ) {
-        const formDataUpload = new FormData();
-
-        formDataUpload.append("file", dataToSend.archivo);
-        formDataUpload.append("resolucion", String(dataToSend.numero));
-        formDataUpload.append("anio", String(dataToSend.anio));
-        formDataUpload.append("titulo", dataToSend.titulo);
-        formDataUpload.append("id_dependencia", String(dataToSend.dependencia));
-        formDataUpload.append("id_emisor", dataToSend.emisor);
-        formDataUpload.append("tipo_normativa", dataToSend.tipo_normativa);
-
-        await api.post(`/file/upload/${data.id}`, formDataUpload);
       }
 
       setFormData({});

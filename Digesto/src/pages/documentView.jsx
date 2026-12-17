@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
-import { LuArrowRightToLine } from "react-icons/lu";
-import { useEffect, useMemo, useState } from "react";
+import { LuArrowRightToLine, LuMessageSquareText, LuX } from "react-icons/lu";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useParams, useNavigate } from "react-router";
 import { PdfViewer } from "../components/ui/PdfViewer";
 import { Loading } from "../components/ui/Ui";
@@ -59,6 +59,56 @@ const tipoNormativaLabel = (valor) => {
 
   return str;
 };
+
+function VinculoNormativo({ clase, titulo, onClick, children, comentario }) {
+  const dialogo = useRef(null);
+  const tituloId = useId();
+
+  return (
+    <div className="min-w-0 max-w-full">
+      <button type="button" className={clase} title={titulo} onClick={onClick}>
+        {children}
+      </button>
+      {comentario?.trim() && (
+        <div className="mt-1">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm gap-1.5 text-primary"
+            aria-haspopup="dialog"
+            onClick={() => dialogo.current.showModal()}
+          >
+            <LuMessageSquareText aria-hidden="true" />
+            Ver comentario
+          </button>
+          <dialog ref={dialogo} aria-labelledby={tituloId} className="modal modal-bottom sm:modal-middle backdrop:bg-slate-950/45">
+            <div className="modal-box flex max-h-[85dvh] w-full max-w-none flex-col overflow-hidden rounded-t-3xl p-0 text-base-content shadow-2xl sm:w-[calc(100%-3rem)] sm:max-w-xl sm:rounded-2xl">
+              <header className="flex shrink-0 items-start justify-between gap-3 border-b border-base-300 px-5 py-4 sm:px-7 sm:py-5">
+                <div className="min-w-0">
+                  <h2 id={tituloId} className="text-lg font-semibold sm:text-xl">Comentario del vínculo</h2>
+                  <p className="mt-1 text-sm text-primary">{children}</p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-circle btn-ghost size-11 shrink-0"
+                  aria-label="Cerrar comentario"
+                  onClick={() => dialogo.current.close()}
+                >
+                  <LuX aria-hidden="true" className="size-5" />
+                </button>
+              </header>
+              <div className="min-h-0 overflow-y-auto overscroll-contain px-5 pt-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-7 sm:py-6">
+                <p className="text-base leading-7 whitespace-pre-wrap [overflow-wrap:anywhere]">{comentario}</p>
+              </div>
+            </div>
+            <form method="dialog" className="modal-backdrop">
+              <button tabIndex={-1} aria-label="Cerrar comentario al pulsar fuera" />
+            </form>
+          </dialog>
+        </div>
+      )}
+    </div>
+  );
+}
 
 function MetaGrid({ normativa }) {
   return (
@@ -339,17 +389,17 @@ function DocumentView({ variant = "auto" }) {
                     };
 
                     return (
-                      <button
+                      <VinculoNormativo
                         key={`in-${v.id}`}
-                        type="button"
-                        className={`badge ${meta.className} cursor-pointer py-5`}
+                        comentario={v.comentario}
+                        clase={`badge ${meta.className} cursor-pointer py-5`}
                         onClick={() =>
                           navigate(basePath + v.normativa_complementaria)
                         }
-                        title={v.comp_titulo || undefined}
+                        titulo={v.comp_titulo || undefined}
                       >
                         {meta.label_entrada} {renderCompTexto(v)}
-                      </button>
+                      </VinculoNormativo>
                     );
                   })}
                 </div>
@@ -364,17 +414,17 @@ function DocumentView({ variant = "auto" }) {
                     };
 
                     return (
-                      <button
+                      <VinculoNormativo
                         key={`out-${v.id}`}
-                        type="button"
-                        className={`badge ${meta.className} cursor-pointer`}
+                        comentario={v.comentario}
+                        clase={`badge ${meta.className} cursor-pointer`}
                         onClick={() =>
                           navigate(basePath + v.normativa_original)
                         }
-                        title={v.orig_titulo || undefined}
+                        titulo={v.orig_titulo || undefined}
                       >
                         {meta.label_salida} {renderOrigTexto(v)}
-                      </button>
+                      </VinculoNormativo>
                     );
                   })}
                 </div>
@@ -440,17 +490,17 @@ function DocumentView({ variant = "auto" }) {
                       };
 
                       return (
-                        <button
+                        <VinculoNormativo
                           key={`in-${v.id}`}
-                          type="button"
-                          className={`badge ${meta.className} cursor-pointer`}
+                          comentario={v.comentario}
+                          clase={`badge ${meta.className} cursor-pointer`}
                           onClick={() =>
                             navigate(basePath + v.normativa_complementaria)
                           }
-                          title={v.comp_titulo || undefined}
+                          titulo={v.comp_titulo || undefined}
                         >
                           {meta.label_entrada} {renderCompTexto(v)}
-                        </button>
+                        </VinculoNormativo>
                       );
                     })}
                   </div>
@@ -465,17 +515,17 @@ function DocumentView({ variant = "auto" }) {
                       };
 
                       return (
-                        <button
+                        <VinculoNormativo
                           key={`out-${v.id}`}
-                          type="button"
-                          className={`badge ${meta.className} cursor-pointer`}
+                          comentario={v.comentario}
+                          clase={`badge ${meta.className} cursor-pointer`}
                           onClick={() =>
                             navigate(basePath + v.normativa_original)
                           }
-                          title={v.orig_titulo || undefined}
+                          titulo={v.orig_titulo || undefined}
                         >
                           {meta.label_salida} {renderOrigTexto(v)}
-                        </button>
+                        </VinculoNormativo>
                       );
                     })}
                   </div>
@@ -627,17 +677,17 @@ function DocumentView({ variant = "auto" }) {
                     };
 
                     return (
-                      <button
+                      <VinculoNormativo
                         key={`in-${v.id}`}
-                        type="button"
-                        className={`badge ${meta.className} cursor-pointer`}
+                        comentario={v.comentario}
+                        clase={`badge ${meta.className} cursor-pointer`}
                         onClick={() =>
                           navigate(basePath + v.normativa_complementaria)
                         }
-                        title={v.comp_titulo || undefined}
+                        titulo={v.comp_titulo || undefined}
                       >
                         {meta.label_entrada} {renderCompTexto(v)}
-                      </button>
+                      </VinculoNormativo>
                     );
                   })}
                 </div>
@@ -652,17 +702,17 @@ function DocumentView({ variant = "auto" }) {
                     };
 
                     return (
-                      <button
+                      <VinculoNormativo
                         key={`out-${v.id}`}
-                        type="button"
-                        className={`badge ${meta.className} cursor-pointer`}
+                        comentario={v.comentario}
+                        clase={`badge ${meta.className} cursor-pointer`}
                         onClick={() =>
                           navigate(basePath + v.normativa_original)
                         }
-                        title={v.orig_titulo || undefined}
+                        titulo={v.orig_titulo || undefined}
                       >
                         {meta.label_salida} {renderOrigTexto(v)}
-                      </button>
+                      </VinculoNormativo>
                     );
                   })}
                 </div>
@@ -757,17 +807,17 @@ function DocumentView({ variant = "auto" }) {
                           };
 
                           return (
-                            <button
+                            <VinculoNormativo
                               key={`in-${v.id}`}
-                              type="button"
-                              className={`badge ${meta.className} cursor-pointer`}
+                              comentario={v.comentario}
+                              clase={`badge ${meta.className} cursor-pointer`}
                               onClick={() =>
                                 navigate(basePath + v.normativa_complementaria)
                               }
-                              title={v.comp_titulo || undefined}
+                              titulo={v.comp_titulo || undefined}
                             >
                               {meta.label_entrada} {renderCompTexto(v)}
-                            </button>
+                            </VinculoNormativo>
                           );
                         })}
                       </div>
@@ -782,17 +832,17 @@ function DocumentView({ variant = "auto" }) {
                           };
 
                           return (
-                            <button
+                            <VinculoNormativo
                               key={`out-${v.id}`}
-                              type="button"
-                              className={`badge ${meta.className} cursor-pointer`}
+                              comentario={v.comentario}
+                              clase={`badge ${meta.className} cursor-pointer`}
                               onClick={() =>
                                 navigate(basePath + v.normativa_original)
                               }
-                              title={v.orig_titulo || undefined}
+                              titulo={v.orig_titulo || undefined}
                             >
                               {meta.label_salida} {renderOrigTexto(v)}
-                            </button>
+                            </VinculoNormativo>
                           );
                         })}
                       </div>

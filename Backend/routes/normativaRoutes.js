@@ -13,7 +13,28 @@ import {
   validateRequiredFields,
 } from "../utils/requestValidation.js";
 
+import {
+  pdfHandler, handleUploadError, cleanupTempFileOnError, validatePdfContent,
+} from "../Middleware/fileMiddleware.js";
+
 const router = express.Router();
+
+const upload = pdfHandler.single("file");
+const parseNormativa = [
+  (req, res, next) => req.is("multipart/form-data") ? upload(req, res, next) : next(),
+  handleUploadError,
+  cleanupTempFileOnError,
+  validatePdfContent,
+  (req, res, next) => {
+    if (!req.is("multipart/form-data")) return next();
+    try {
+      req.body = JSON.parse(req.body.datos);
+      return next();
+    } catch {
+      return res.status(400).json({ ok: false, msg: "Datos de normativa inv\u00e1lidos" });
+    }
+  },
+];
 
 function getPagination(req, defaultLimit = 10) {
   let { page, limite } = req.query;
@@ -72,6 +93,7 @@ router.get(
 router.post(
   "/edit",
   authenticateToken,
+  ...parseNormativa,
   validateRequiredFields(NORMATIVA_EDIT_REQUIRED_FIELDS),
   authorizePolicy(POLICIES.NORM_ADMIN, {
     getResourceDependencyId: (req) =>
@@ -80,7 +102,7 @@ router.post(
     getTargetDependencyId: (req) => req.body.id_dependencia,
   }),
   asyncHandler(async (req, res) => {
-    const result = await normativaDB.edit(req.body, req.user.sub);
+    const result = await normativaDB.edit(req.body, req.user.sub, req.file);
 
     res.status(200).json({
       ok: true,
@@ -92,12 +114,13 @@ router.post(
 router.post(
   "/create",
   authenticateToken,
+  ...parseNormativa,
   validateRequiredFields(NORMATIVA_CREATE_REQUIRED_FIELDS),
   authorizePolicy(POLICIES.NORM_ADMIN, {
     getTargetDependencyId: (req) => req.body.dependencia,
   }),
   asyncHandler(async (req, res) => {
-    const result = await normativaDB.create(req.body, req.user.sub);
+    const result = await normativaDB.create(req.body, req.user.sub, req.file);
 
     res.status(201).json({
       ok: true,
