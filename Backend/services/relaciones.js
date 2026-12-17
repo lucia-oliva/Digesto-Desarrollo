@@ -1,12 +1,16 @@
 import db from "./db.js";
 
-async function getByNormativaOriginal(id) {
+import { ALL_ROLES, ROLES } from "../security/roles.js";
+
+async function getByNormativaOriginal(id, user) {
   const sql = `
     SELECT
       r.id,
       r.normativa_original,
       r.normativa_complementaria,
       r.id_acciones,
+      CASE WHEN n.estado = 'publicado' OR ? OR n.id_dependencia = ?
+           THEN r.comentario END AS comentario,
       n.titulo AS comp_titulo,
       n.numero AS comp_numero,
       n.anio AS comp_anio,
@@ -18,7 +22,9 @@ async function getByNormativaOriginal(id) {
     WHERE r.normativa_original = ?
   `;
 
-  const rows = await db.query(sql, [id]);
+  const roles = user?.roles ?? [];
+  const dependencia = roles.some(role => ALL_ROLES.includes(role)) ? user.dependenciaId : null;
+  const rows = await db.query(sql, [roles.includes(ROLES.SUPER_ADMIN), dependencia ?? null, id]);
   return rows || [];
 }
 
@@ -29,6 +35,7 @@ async function getByNormativaComplementaria(id) {
       r.normativa_original,
       r.normativa_complementaria,
       r.id_acciones,
+      r.comentario,
       n.titulo AS orig_titulo,
       n.numero AS orig_numero,
       n.anio AS orig_anio,

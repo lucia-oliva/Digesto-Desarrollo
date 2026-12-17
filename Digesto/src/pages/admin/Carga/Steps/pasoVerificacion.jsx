@@ -98,6 +98,7 @@ function PasoVerificacion({ formData, onBack, onSubmit }) {
       "comentarioSeleccionado",
       "normativas_modificadas",
       "editingSelectedId",
+      "editingSelectedKey",
       "normativas_bajas",
       "confirmPassword",
     ];

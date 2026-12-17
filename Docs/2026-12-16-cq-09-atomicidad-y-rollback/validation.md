@@ -44,3 +44,12 @@ La suite crea su propio esquema con UUID y un directorio temporal exclusivo. Ext
 
 Localmente se usó MariaDB 10.4.32. Pasaron las 17 pruebas específicas y las 434 pruebas de regresión (22 suites), el lint y el build de producción del frontend. El backend carece de scripts propios de lint y build. La configuración de CI incluye MariaDB 11.8. No hubo corrida remota de esta rama.
 
+## Verificación posterior de comentarios y resumen
+
+Antes de la corrección, el alta y la edición guardaban el comentario en MariaDB, pero los endpoints de vínculos omitían el campo. Además, al editar varias acciones sobre una misma normativa, el formulario identificaba el vínculo por normativa de destino y podía actualizar la fila equivocada. Ahora la edición usa el ID de la relación y el modal conserva su borrador fuera de los datos que se envían a verificar.
+
+- En Chrome se editó **Complementa**, se agregó **Deroga** y se canceló otra selección. El resumen conservó el comentario de **Modifica** y mostró los de las otras dos acciones. No apareció `editingSelectedKey`.
+- La prueba de integración **cada vínculo conserva su comentario en ambas fichas después de editar** usa dos acciones con el mismo destino. Comprueba el alta, la modificación de una sola relación, las filas leídas desde una conexión independiente y las consultas HTTP de ambos sentidos. También verifica que una consulta pública no reciba el comentario de una normativa complementaria despublicada.
+- En una comprobación adicional se cargaron en Chrome las respuestas HTTP de una base descartable. Las dos fichas mostraron los comentarios tanto en la vista pública como en la administrativa. La prueba del formulario en Chrome y la integración HTTP se ejecutaron por separado.
+- Después de cada rollback de baja, restauración y publicación, la prueba retira el trigger, repite la acción y verifica el estado y el evento confirmados. La regresión final pasó con **435 pruebas en 22 suites**, además del lint y el build. Los dos `npm audit --audit-level=high` quedaron sin resultado por falta de resolución DNS del registro npm.
+
